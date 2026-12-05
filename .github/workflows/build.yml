@@ -50,4 +50,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "v1.0.${{ github.run_number }}" dist/PinToScreen.exe dist/PinToScreen-macOS.zip --target "${{ github.sha }}" --title "PinToScreen v1.0.${{ github.run_number }}" --notes "Windows: PinToScreen.exe (portable). macOS (Apple Silicon): PinToScreen-macOS.zip."
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" dist/PinToScreen.exe dist/PinToScreen-macOS.zip --target "${{ github.sha }}" --title "PinToScreen v1.0.${{ github.run_number }}" --notes "Windows: PinToScreen.exe (portable). macOS (Apple Silicon): PinToScreen-macOS.zip."
