@@ -49,6 +49,16 @@ enum SelfTest {
         let image = view.export(shot, annotations: true)
         check("ekspor pada resolusi asli", image?.width == 1400 && image?.height == 1000)
         if let image { check("ekspor PNG", Images.png(image) != nil) }
+        let tap = CanvasView(frame: CGRect(origin: .zero, size: size), chrome: FlippedView(frame: CGRect(origin: .zero, size: size)), ocrMode: false)
+        tap.pointerDown(CGPoint(x: 100, y: 100))
+        tap.fingersLifted(shift: false) // ketukan pertama, belum digeser
+        tap.pointerMove(CGPoint(x: 500, y: 400), shift: false)
+        tap.fingersLifted(shift: false) // jari diangkat, mouseUp belum datang
+        let lifted = tap.selection
+        tap.pointerUp(CGPoint(x: 900, y: 700), shift: false) // mouseUp yang terlambat
+        tap.pointerMove(CGPoint(x: 950, y: 750), shift: false)
+        check("seleksi selesai saat jari diangkat", lifted == CGRect(x: 100, y: 100, width: 400, height: 300) && tap.selection == lifted)
+        tap.shutdown()
         view.shutdown()
         return failures == 0 ? 0 : 1
     }

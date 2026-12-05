@@ -78,6 +78,7 @@ final class CanvasView: NSView {
     init(frame: CGRect, chrome: NSView, ocrMode: Bool) {
         self.ocrMode = ocrMode
         super.init(frame: frame)
+        allowedTouchTypes = [.indirect] // sentuhan trackpad, untuk tahu kapan jari diangkat
         dimLayer.fillRule = .evenOdd
         dimLayer.fillColor = NSColor(white: 0, alpha: 0.47).cgColor
         borderBase.fillColor = nil
@@ -458,6 +459,7 @@ final class CanvasView: NSView {
     override func mouseDragged(with e: NSEvent) { pointerMove(point(e), shift: e.modifierFlags.contains(.shift)) }
 
     override func mouseDown(with e: NSEvent) {
+        swallowUp = false
         let p = point(e)
         if e.clickCount == 2 {
             let g = gripAt(p)
@@ -468,6 +470,19 @@ final class CanvasView: NSView {
     }
 
     override func mouseUp(with e: NSEvent) { pointerUp(point(e), shift: e.modifierFlags.contains(.shift)) }
+
+    override func touchesEnded(with e: NSEvent) {
+        if e.touches(matching: .touching, in: nil).isEmpty { fingersLifted(shift: e.modifierFlags.contains(.shift)) }
+    }
+
+    // Dengan "ketuk dua kali lalu seret", macOS menahan mouseUp setelah jari diangkat.
+    // Seretan diselesaikan saat itu juga, lalu mouseUp yang datang belakangan diabaikan.
+    func fingersLifted(shift: Bool) {
+        // Ketukan tanpa geser dibiarkan, supaya ketukan pertama dari ketuk-dua-kali tidak mengakhiri seretan.
+        if drag == .none || swallowUp || max(abs(mouse.x - anchor.x), abs(mouse.y - anchor.y)) <= 5 { return }
+        pointerUp(mouse, shift: shift)
+        swallowUp = true
+    }
 
     override func rightMouseUp(with e: NSEvent) {
         // Klik kanan: lepas alat dulu, baru menutup, agar coretan tidak hilang tak sengaja.
