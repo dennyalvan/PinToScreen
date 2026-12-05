@@ -1,0 +1,53 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: .\windows\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/PinToScreen.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: sh macos/build.sh
+      - name: Self test
+        run: macos/build/PinToScreen.app/Contents/MacOS/PinToScreen --selftest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: macos/build/PinToScreen-macOS.zip
+          if-no-files-found: error
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "v1.0.${{ github.run_number }}" dist/PinToScreen.exe dist/PinToScreen-macOS.zip --target "${{ github.sha }}" --title "PinToScreen v1.0.${{ github.run_number }}" --notes "Windows: PinToScreen.exe (portable). macOS (Apple Silicon): PinToScreen-macOS.zip."
