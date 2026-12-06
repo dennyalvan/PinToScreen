@@ -87,10 +87,10 @@ namespace PinToScreen
     class TrayApp : NativeWindow, IDisposable
     {
         const int WM_HOTKEY = 0x0312;
-        const int ID_CAPTURE = 1, ID_OCR = 2, ID_CLIPBOARD = 3;
+        const int ID_CAPTURE = 1, ID_OCR = 2, ID_CLIPBOARD = 3, ID_REGION = 4;
 
         readonly NotifyIcon tray;
-        readonly ToolStripMenuItem captureItem, ocrItem, clipboardItem;
+        readonly ToolStripMenuItem captureItem, regionItem, editorItem, ocrItem, clipboardItem;
         readonly List<PinForm> pins = new List<PinForm>();
         bool busy;
 
@@ -99,10 +99,12 @@ namespace PinToScreen
             CreateHandle(new CreateParams());
 
             ContextMenuStrip menu = new ContextMenuStrip();
-            captureItem = new ToolStripMenuItem("Capture area", null, delegate { Capture(false); });
-            ocrItem = new ToolStripMenuItem("OCR area", null, delegate { Capture(true); });
+            captureItem = new ToolStripMenuItem("Capture & pin", null, delegate { Capture(false, SelectionAction.Pin); });
+            regionItem = new ToolStripMenuItem("Capture region", null, delegate { Capture(false, SelectionAction.Copy); });
+            editorItem = new ToolStripMenuItem("Capture + edit", null, delegate { Capture(false, null); });
+            ocrItem = new ToolStripMenuItem("OCR area", null, delegate { Capture(true, null); });
             clipboardItem = new ToolStripMenuItem("Pin dari clipboard", null, delegate { PinFromClipboard(); });
-            menu.Items.AddRange(new ToolStripItem[] { captureItem, ocrItem, clipboardItem });
+            menu.Items.AddRange(new ToolStripItem[] { regionItem, captureItem, editorItem, ocrItem, clipboardItem });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Tutup semua pin", null, delegate { CloseAll(); });
             menu.Items.Add("Pengaturan...", null, delegate { ShowSettings(); });
@@ -113,20 +115,21 @@ namespace PinToScreen
             tray.Text = "Pin to Screen";
             tray.ContextMenuStrip = menu;
             tray.Visible = true;
-            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Capture(false); };
+            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Capture(false, null); };
 
             List<string> failed = RegisterHotkeys();
             if (failed.Count > 0)
                 tray.ShowBalloonTip(8000, "Pin to Screen: hotkey bentrok",
                     string.Join(", ", failed.ToArray()) + " sudah dipakai aplikasi lain. Klik kanan ikon > Pengaturan untuk menggantinya.", ToolTipIcon.Warning);
             else
-                tray.ShowBalloonTip(3000, "Pin to Screen aktif", "Capture: " + Settings.Describe(Settings.Capture), ToolTipIcon.Info);
+                tray.ShowBalloonTip(3000, "Pin to Screen aktif", "Capture & pin: " + Settings.Describe(Settings.Capture) + ", region: " + Settings.Describe(Settings.CaptureRegion), ToolTipIcon.Info);
         }
 
         List<string> RegisterHotkeys()
         {
             List<string> failed = new List<string>();
-            Register(ID_CAPTURE, Settings.Capture, "Capture", captureItem, "Capture area", failed);
+            Register(ID_REGION, Settings.CaptureRegion, "Capture region", regionItem, "Capture region", failed);
+            Register(ID_CAPTURE, Settings.Capture, "Capture & pin", captureItem, "Capture & pin", failed);
             Register(ID_OCR, Settings.Ocr, "OCR", ocrItem, "OCR area", failed);
             Register(ID_CLIPBOARD, Settings.PinClipboard, "Pin clipboard", clipboardItem, "Pin dari clipboard", failed);
             return failed;
@@ -146,7 +149,7 @@ namespace PinToScreen
 
         void UnregisterHotkeys()
         {
-            for (int id = ID_CAPTURE; id <= ID_CLIPBOARD; id++) Native.UnregisterHotKey(Handle, id);
+            for (int id = ID_CAPTURE; id <= ID_REGION; id++) Native.UnregisterHotKey(Handle, id);
         }
 
         protected override void WndProc(ref Message m)
@@ -154,8 +157,9 @@ namespace PinToScreen
             if (m.Msg == WM_HOTKEY)
             {
                 int id = m.WParam.ToInt32();
-                if (id == ID_CAPTURE) Capture(false);
-                else if (id == ID_OCR) Capture(true);
+                if (id == ID_CAPTURE) Capture(false, SelectionAction.Pin);
+                else if (id == ID_REGION) Capture(false, SelectionAction.Copy);
+                else if (id == ID_OCR) Capture(true, null);
                 else if (id == ID_CLIPBOARD) PinFromClipboard();
             }
             base.WndProc(ref m);
@@ -175,7 +179,7 @@ namespace PinToScreen
                     + "\n\nBuka Pengaturan lagi untuk memilih kombinasi lain.", "Pin to Screen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        void Capture(bool ocrMode)
+        void Capture(bool ocrMode, SelectionAction? instant)
         {
             if (busy) return;
             busy = true;
@@ -189,7 +193,7 @@ namespace PinToScreen
                     SelectionAction action;
                     Rectangle r;
                     Bitmap result;
-                    using (SelectionForm sel = new SelectionForm(shot, bounds, ocrMode))
+                    using (SelectionForm sel = new SelectionForm(shot, bounds, ocrMode, instant))
                     {
                         sel.ShowDialog();
                         action = sel.Action;
@@ -237,9 +241,7 @@ namespace PinToScreen
                 return;
             }
             Images.CopyText(text);
-            OcrForm form = new OcrForm(text);
-            form.Show();
-            Native.SetForegroundWindow(form.Handle);
+            tray.ShowBalloonTip(1500, "OCR: teks disalin", text.Length > 80 ? text.Substring(0, 80) + "..." : text, ToolTipIcon.Info);
         }
 
         void PinFromClipboard()

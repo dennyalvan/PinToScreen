@@ -21,7 +21,7 @@ enum SelfTest {
         ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: 2400, height: 1600))
         let shot = ctx.makeImage()!
-        let view = CanvasView(frame: CGRect(origin: .zero, size: size), chrome: FlippedView(frame: CGRect(origin: .zero, size: size)), ocrMode: false)
+        let view = CanvasView(frame: CGRect(origin: .zero, size: size), chrome: FlippedView(frame: CGRect(origin: .zero, size: size)), ocrMode: false, instant: nil)
 
         func drag(_ a: CGPoint, _ b: CGPoint) {
             view.pointerDown(a)
@@ -49,7 +49,7 @@ enum SelfTest {
         let image = view.export(shot, annotations: true)
         check("ekspor pada resolusi asli", image?.width == 1400 && image?.height == 1000)
         if let image { check("ekspor PNG", Images.png(image) != nil) }
-        let tap = CanvasView(frame: CGRect(origin: .zero, size: size), chrome: FlippedView(frame: CGRect(origin: .zero, size: size)), ocrMode: false)
+        let tap = CanvasView(frame: CGRect(origin: .zero, size: size), chrome: FlippedView(frame: CGRect(origin: .zero, size: size)), ocrMode: false, instant: nil)
         tap.pointerDown(CGPoint(x: 100, y: 100))
         tap.fingersLifted(shift: false) // ketukan pertama, belum digeser
         tap.pointerMove(CGPoint(x: 500, y: 400), shift: false)

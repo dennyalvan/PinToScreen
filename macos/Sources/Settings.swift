@@ -12,6 +12,7 @@ struct Hotkey: Equatable {
     var isNone: Bool { label == Hotkey.none.label }
 
     static let defaultCapture = Hotkey(keyCode: UInt32(kVK_ANSI_X), modifiers: UInt32(controlKey | optionKey), label: "⌃⌥X")
+    static let defaultCaptureRegion = Hotkey(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(controlKey | optionKey), label: "⌃⌥C")
     static let defaultOcr = Hotkey(keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey), label: "⌃⌥Space")
     static let defaultClipboard = Hotkey(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey), label: "⌃⌥V")
 
@@ -110,6 +111,7 @@ final class HotkeyButton: NSButton {
 final class SettingsController: NSObject, NSWindowDelegate {
     private var window: NSWindow!
     private let capture = HotkeyButton(Prefs.hotkey("capture", .defaultCapture))
+    private let captureRegion = HotkeyButton(Prefs.hotkey("captureregion", .defaultCaptureRegion))
     private let ocr = HotkeyButton(Prefs.hotkey("ocr", .defaultOcr))
     private let clipboard = HotkeyButton(Prefs.hotkey("clipboard", .defaultClipboard))
     private let login = NSButton(checkboxWithTitle: "Jalankan saat login", target: nil, action: nil)
@@ -119,7 +121,8 @@ final class SettingsController: NSObject, NSWindowDelegate {
         super.init()
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         let rows: [[NSView]] = [
-            [NSTextField(labelWithString: "Capture area"), capture],
+            [NSTextField(labelWithString: "Capture region (ke clipboard)"), captureRegion],
+            [NSTextField(labelWithString: "Capture & pin"), capture],
             [NSTextField(labelWithString: "OCR area"), ocr],
             [NSTextField(labelWithString: "Pin dari clipboard"), clipboard],
         ]
@@ -154,17 +157,19 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     @objc private func restore() {
         capture.value = .defaultCapture
+        captureRegion.value = .defaultCaptureRegion
         ocr.value = .defaultOcr
         clipboard.value = .defaultClipboard
     }
 
     @objc private func apply() {
-        let keys = [capture.value, ocr.value, clipboard.value].filter { !$0.isNone }
+        let keys = [capture.value, captureRegion.value, ocr.value, clipboard.value].filter { !$0.isNone }
         for (i, k) in keys.enumerated() where keys.dropFirst(i + 1).contains(k) {
             alert("Dua fungsi memakai hotkey yang sama: " + k.label)
             return
         }
         Prefs.setHotkey("capture", capture.value)
+        Prefs.setHotkey("captureregion", captureRegion.value)
         Prefs.setHotkey("ocr", ocr.value)
         Prefs.setHotkey("clipboard", clipboard.value)
         do {
@@ -184,7 +189,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        [capture, ocr, clipboard].forEach { $0.stop() }
+        [capture, captureRegion, ocr, clipboard].forEach { $0.stop() }
         onClose?()
     }
 }

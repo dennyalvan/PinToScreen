@@ -11,11 +11,13 @@ namespace PinToScreen
 {
     static class Settings
     {
-        public const Keys DefaultCapture = Keys.Control | Keys.Alt | Keys.X;
+        public const Keys DefaultCapture = Keys.Control | Keys.Alt | Keys.X;       // capture & pin
+        public const Keys DefaultCaptureRegion = Keys.Control | Keys.Alt | Keys.C; // capture region ke clipboard
         public const Keys DefaultOcr = Keys.Control | Keys.Alt | Keys.Space;
         public const Keys DefaultPinClipboard = Keys.Control | Keys.Alt | Keys.V;
 
         public static Keys Capture = DefaultCapture;
+        public static Keys CaptureRegion = DefaultCaptureRegion;
         public static Keys Ocr = DefaultOcr;
         public static Keys PinClipboard = DefaultPinClipboard;
 
@@ -74,6 +76,7 @@ namespace PinToScreen
                     else if (kv[0] == "actionorder") ReadOrder(kv[1], ActionOrder);
                     if (!int.TryParse(kv[1], out value)) continue;
                     if (kv[0] == "capture") Capture = (Keys)value;
+                    else if (kv[0] == "captureregion") CaptureRegion = (Keys)value;
                     else if (kv[0] == "ocr") Ocr = (Keys)value;
                     else if (kv[0] == "pinclipboard") PinClipboard = (Keys)value;
                     else if (kv[0] == "toolx") ToolOffset.X = value;
@@ -88,7 +91,7 @@ namespace PinToScreen
 
         public static void Save()
         {
-            string[] lines = { "capture=" + (int)Capture, "ocr=" + (int)Ocr, "pinclipboard=" + (int)PinClipboard,
+            string[] lines = { "capture=" + (int)Capture, "captureregion=" + (int)CaptureRegion, "ocr=" + (int)Ocr, "pinclipboard=" + (int)PinClipboard,
                                "toolorder=" + WriteOrder(ToolOrder), "actionorder=" + WriteOrder(ActionOrder),
                                "toolx=" + ToolOffset.X, "tooly=" + ToolOffset.Y,
                                "actionx=" + ActionOffset.X, "actiony=" + ActionOffset.Y };
@@ -184,6 +187,7 @@ namespace PinToScreen
     class SettingsForm : Form
     {
         readonly HotkeyBox capture = new HotkeyBox();
+        readonly HotkeyBox captureRegion = new HotkeyBox();
         readonly HotkeyBox ocr = new HotkeyBox();
         readonly HotkeyBox clipboard = new HotkeyBox();
         readonly CheckBox startup = new CheckBox();
@@ -207,7 +211,8 @@ namespace PinToScreen
             table.ColumnCount = 2;
             table.Padding = new Padding(Ui.S(12));
 
-            AddRow(table, "Capture area", capture, Settings.Capture);
+            AddRow(table, "Capture region (ke clipboard)", captureRegion, Settings.CaptureRegion);
+            AddRow(table, "Capture & pin", capture, Settings.Capture);
             AddRow(table, "OCR area", ocr, Settings.Ocr);
             AddRow(table, "Pin dari clipboard", clipboard, Settings.PinClipboard);
 
@@ -238,6 +243,7 @@ namespace PinToScreen
             reset.Click += delegate
             {
                 capture.Value = Settings.DefaultCapture;
+                captureRegion.Value = Settings.DefaultCaptureRegion;
                 ocr.Value = Settings.DefaultOcr;
                 clipboard.Value = Settings.DefaultPinClipboard;
             };
@@ -271,7 +277,7 @@ namespace PinToScreen
 
         void Apply()
         {
-            Keys[] keys = { capture.Value, ocr.Value, clipboard.Value };
+            Keys[] keys = { capture.Value, captureRegion.Value, ocr.Value, clipboard.Value };
             for (int i = 0; i < keys.Length; i++)
                 for (int j = i + 1; j < keys.Length; j++)
                     if (keys[i] != Keys.None && keys[i] == keys[j])
@@ -282,6 +288,7 @@ namespace PinToScreen
             try
             {
                 Settings.Capture = capture.Value;
+                Settings.CaptureRegion = captureRegion.Value;
                 Settings.Ocr = ocr.Value;
                 Settings.PinClipboard = clipboard.Value;
                 Settings.Save();

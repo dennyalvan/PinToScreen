@@ -32,7 +32,9 @@ final class CanvasView: NSView {
 
     private let cell: CGFloat = 28, pad: CGFloat = 3, gap: CGFloat = 6, grip: CGFloat = 12
 
-    private let ocrMode: Bool
+    private let ocrMode: Bool // mode sederhana: tanpa toolbar, selesai begitu area dipilih (OCR atau instant)
+    private let ocrOnly: Bool
+    private let instant: SelectionAction?
     private let dimLayer = CAShapeLayer()
     private let borderBase = CAShapeLayer()
     private let borderDash = CAShapeLayer()
@@ -75,8 +77,10 @@ final class CanvasView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    init(frame: CGRect, chrome: NSView, ocrMode: Bool) {
-        self.ocrMode = ocrMode
+    init(frame: CGRect, chrome: NSView, ocrMode: Bool, instant: SelectionAction?) {
+        self.ocrMode = ocrMode || instant != nil
+        self.ocrOnly = ocrMode
+        self.instant = instant
         super.init(frame: frame)
         allowedTouchTypes = [.indirect] // sentuhan trackpad, untuk tahu kapan jari diangkat
         dimLayer.fillRule = .evenOdd
@@ -286,7 +290,7 @@ final class CanvasView: NSView {
     }
 
     private func hintText() -> String? {
-        if selection.isEmpty { return drag == .none ? (ocrMode ? "Select text area (OCR)" : "Select area") : nil }
+        if selection.isEmpty { return drag == .none ? (ocrOnly ? "Select text area (OCR)" : instant == .pin ? "Select area to pin" : instant == .copy ? "Select area to copy" : "Select area") : nil }
         if drag != .none || !barsVisible { return nil }
         if gripAt(mouse) != 0 { return "Seret untuk pindah (klik 2x: reset)" }
         let t = index(in: toolBar(), mouse, vertical: true, count: 10)
@@ -674,7 +678,7 @@ final class CanvasView: NSView {
         } else if selection.width < 3 || selection.height < 3 {
             selection = .zero
         } else if ocrMode && was == .create {
-            finish(.ocr)
+            finish(ocrOnly ? .ocr : instant ?? .cancel)
             return
         }
         updateCursor(p)
@@ -746,7 +750,7 @@ final class CaptureSession {
     private var shots: [ObjectIdentifier: CGImage] = [:]
     var onDone: ((SelectionAction, CGImage?, CGRect) -> Void)?
 
-    init(captures: [(NSScreen, CGImage)], ocrMode: Bool) {
+    init(captures: [(NSScreen, CGImage)], ocrMode: Bool, instant: SelectionAction?) {
         for (screen, shot) in captures {
             let window = OverlayWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.level = .screenSaver
@@ -762,7 +766,7 @@ final class CaptureSession {
             background.image = NSImage(cgImage: shot, size: screen.frame.size)
             background.imageScaling = .scaleAxesIndependently
             let chrome = FlippedView(frame: frame)
-            let canvas = CanvasView(frame: frame, chrome: chrome, ocrMode: ocrMode)
+            let canvas = CanvasView(frame: frame, chrome: chrome, ocrMode: ocrMode, instant: instant)
             root.addSubview(background)
             root.addSubview(chrome)
             root.addSubview(canvas)

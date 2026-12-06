@@ -65,37 +65,4 @@ namespace PinToScreen
             return text.ToString().TrimEnd();
         }
     }
-
-    // Hasil OCR: sudah otomatis tersalin, tetap bisa diedit sebelum disalin ulang.
-    class OcrForm : Form
-    {
-        public OcrForm(string text)
-        {
-            Text = "Hasil OCR (sudah disalin ke clipboard)";
-            Icon = Ui.AppIcon();
-            StartPosition = FormStartPosition.CenterScreen;
-            TopMost = true;
-            KeyPreview = true;
-            ClientSize = new Size(Ui.S(480), Ui.S(300));
-
-            TextBox box = new TextBox();
-            box.Multiline = true;
-            box.ScrollBars = ScrollBars.Both;
-            box.WordWrap = true;
-            box.Dock = DockStyle.Fill;
-            box.Font = new Font("Segoe UI", 10.5f);
-            box.Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n");
-            box.Select(0, 0);
-
-            Button copy = new Button();
-            copy.Text = "Salin && tutup";
-            copy.Dock = DockStyle.Bottom;
-            copy.Height = Ui.S(34);
-            copy.Click += delegate { if (box.Text.Length > 0) Images.CopyText(box.Text); Close(); };
-
-            Controls.Add(box);
-            Controls.Add(copy);
-            KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
-        }
-    }
 }

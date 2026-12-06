@@ -99,7 +99,7 @@ namespace PinToScreen
                     float d = dx == 0 ? dy : dy == 0 ? dx : (float)Math.Sqrt(dx * dx + dy * dy);
                     float k = Math.Max(0f, 1f - d / radius);
                     // Alpha minimal 1 agar seluruh jendela tetap bisa diklik secara konsisten.
-                    int a = Math.Max(1, (int)(170 * k * k));
+                    int a = Math.Max(1, (int)(100 * k * k));
                     row[x] = a << 24; // hitam premultiplied
                 }
                 Marshal.Copy(row, 0, new IntPtr(data.Scan0.ToInt64() + y * data.Stride), w);

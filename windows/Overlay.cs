@@ -69,6 +69,7 @@ namespace PinToScreen
 
         readonly Bitmap shot;
         readonly bool ocrMode;
+        readonly SelectionAction? instant;   // pilih area lalu langsung Pin/Copy, tanpa toolbar
         readonly Size canvas;
         readonly Surface bright, dim, layer, back; // layer = gambar terang + anotasi yang sudah jadi
         readonly Surface dashH, dashV;
@@ -104,10 +105,11 @@ namespace PinToScreen
         public SelectionAction Action { get; private set; }
         public Rectangle Selection { get { return sel; } }
 
-        public SelectionForm(Bitmap shot, Rectangle bounds, bool ocrMode)
+        public SelectionForm(Bitmap shot, Rectangle bounds, bool ocrMode, SelectionAction? instant)
         {
             this.shot = shot;
             this.ocrMode = ocrMode;
+            this.instant = instant;
             canvas = shot.Size;
             bright = new Surface(canvas.Width, canvas.Height);
             dim = new Surface(canvas.Width, canvas.Height);
@@ -182,7 +184,7 @@ namespace PinToScreen
         {
             get
             {
-                return !ocrMode && !sel.IsEmpty && (drag == Drag.None || drag == Drag.Draw || drag == Drag.MoveText
+                return !ocrMode && instant == null && !sel.IsEmpty && (drag == Drag.None || drag == Drag.Draw || drag == Drag.MoveText
                     || drag == Drag.MoveBar || drag == Drag.Reorder);
             }
         }
@@ -198,7 +200,7 @@ namespace PinToScreen
         // Teks bisa digeser saat alat Teks aktif atau tanpa alat.
         bool OverText(Point p)
         {
-            if (ocrMode || !(tool == Tool.None || tool == Tool.Text)) return false;
+            if (ocrMode || instant != null || !(tool == Tool.None || tool == Tool.Text)) return false;
             TextShape typing = active as TextShape;
             if (typing != null && InGrabArea(typing, p)) return true;
             return sel.Contains(p) && TextIndexAt(p) >= 0;
@@ -365,7 +367,7 @@ namespace PinToScreen
         // Teks petunjuk yang mengikuti kursor, kalau ada.
         string HintText()
         {
-            if (sel.IsEmpty) return drag == Drag.None ? (ocrMode ? "Select text area (OCR)" : "Select area") : null;
+            if (sel.IsEmpty) return drag == Drag.None ? (ocrMode ? "Select text area (OCR)" : instant == SelectionAction.Pin ? "Select area to pin" : instant == SelectionAction.Copy ? "Select area to copy" : "Select area") : null;
             if (drag != Drag.None || !BarsVisible) return null;
             if (hoverTool >= 0) return ToolTips[Settings.ToolOrder[hoverTool]];
             if (hoverAction >= 0) return ActionTips[Settings.ActionOrder[hoverAction]];
@@ -950,6 +952,7 @@ namespace PinToScreen
             }
             else if (sel.Width < 3 || sel.Height < 3) sel = Rectangle.Empty;
             else if (ocrMode && was == Drag.Create) { Finish(SelectionAction.Ocr); return; }
+            else if (instant != null && was == Drag.Create) { Finish(instant.Value); return; }
             UpdateHover(p);
             Cursor = CursorFor(p);
             Redraw();
@@ -1009,14 +1012,14 @@ namespace PinToScreen
                 Redraw();
                 return;
             }
-            if (e.Button == MouseButtons.Left && tool == Tool.None && !ocrMode && sel.Contains(e.Location) && !OverBars(e.Location))
+            if (e.Button == MouseButtons.Left && tool == Tool.None && !ocrMode && instant == null && sel.Contains(e.Location) && !OverBars(e.Location))
                 Finish(SelectionAction.Pin);
         }
 
         // Scroll mengatur ketebalan garis / ukuran teks.
         protected override void OnMouseWheel(MouseEventArgs e)
         {
-            if (ocrMode) return;
+            if (ocrMode || instant != null) return;
             level = Math.Max(1, Math.Min(12, level + Math.Sign(e.Delta)));
             if (active != null)
             {
@@ -1067,7 +1070,7 @@ namespace PinToScreen
             }
 
             if (key == Keys.Escape) Finish(SelectionAction.Cancel);
-            else if (ocrMode) return base.ProcessCmdKey(ref msg, keyData);
+            else if (ocrMode || instant != null) return base.ProcessCmdKey(ref msg, keyData);
             else if (key == Keys.Enter) Finish(SelectionAction.Pin);
             else if (ctrl && key == Keys.C) Finish(SelectionAction.Copy);
             else if (ctrl && key == Keys.S) Finish(SelectionAction.Save);

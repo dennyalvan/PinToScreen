@@ -55,30 +55,6 @@ enum Ocr {
     }
 }
 
-@MainActor
-final class OcrWindow: NSObject {
-    private static var open: [NSWindow] = []
-
-    static func show(_ text: String) {
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 300), styleMask: [.titled, .closable, .resizable],
-                              backing: .buffered, defer: false)
-        window.title = "Hasil OCR (sudah disalin ke clipboard)"
-        window.isReleasedWhenClosed = false
-        window.level = .floating
-        let scroll = NSTextView.scrollableTextView()
-        if let view = scroll.documentView as? NSTextView {
-            view.string = text
-            view.font = .systemFont(ofSize: 13)
-            view.isRichText = false
-        }
-        window.contentView = scroll
-        window.center()
-        open = open.filter { $0.isVisible } + [window]
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-    }
-}
-
 final class HotkeyCenter {
     private var refs: [EventHotKeyRef] = []
     var onPress: ((UInt32) -> Void)?
@@ -126,7 +102,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildEditMenu()
         hotkeys.onPress = { [weak self] id in
             guard let self else { return }
-            if id == 1 { self.captureArea() } else if id == 2 { self.ocrArea() } else { self.pinClipboard() }
+            switch id {
+            case 1: self.captureRegion()
+            case 2: self.capturePin()
+            case 3: self.ocrArea()
+            default: self.pinClipboard()
+            }
         }
         let failed = registerHotkeys()
         if !failed.isEmpty { Images.notify("Hotkey bentrok", failed.joined(separator: ", ") + " sudah dipakai. Ganti di Pengaturan.") }
@@ -152,7 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func registerHotkeys() -> [String] {
         hotkeys.unregisterAll()
         let list: [(String, Hotkey, Selector)] = [
-            ("Capture area", Prefs.hotkey("capture", .defaultCapture), #selector(captureArea)),
+            ("Capture region", Prefs.hotkey("captureregion", .defaultCaptureRegion), #selector(captureRegion)),
+            ("Capture & pin", Prefs.hotkey("capture", .defaultCapture), #selector(capturePin)),
             ("OCR area", Prefs.hotkey("ocr", .defaultOcr), #selector(ocrArea)),
             ("Pin dari clipboard", Prefs.hotkey("clipboard", .defaultClipboard), #selector(pinClipboard)),
         ]
@@ -165,6 +147,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.target = self
             menu.addItem(item)
         }
+        let editor = NSMenuItem(title: "Capture + edit", action: #selector(captureEditor), keyEquivalent: "")
+        editor.target = self
+        menu.addItem(editor)
         menu.addItem(.separator())
         for (title, action) in [("Tutup semua pin", #selector(closePins)), ("Pengaturan…", #selector(showSettings)), ("Keluar", #selector(quit))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -175,8 +160,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return failed
     }
 
-    @objc private func captureArea() { startCapture(ocr: false) }
-    @objc private func ocrArea() { startCapture(ocr: true) }
+    @objc private func captureRegion() { startCapture(ocr: false, instant: .copy) }
+    @objc private func capturePin() { startCapture(ocr: false, instant: .pin) }
+    @objc private func captureEditor() { startCapture(ocr: false, instant: nil) }
+    @objc private func ocrArea() { startCapture(ocr: true, instant: nil) }
     @objc private func closePins() { Pins.closeAll() }
     @objc private func quit() { NSApp.terminate(nil) }
 
@@ -193,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.show()
     }
 
-    private func startCapture(ocr: Bool) {
+    private func startCapture(ocr: Bool, instant: SelectionAction?) {
         if capturing || settings != nil { return }
         if !CGPreflightScreenCaptureAccess() {
             _ = CGRequestScreenCaptureAccess()
@@ -205,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             do {
                 let captures = try await Self.shoot()
-                let session = CaptureSession(captures: captures, ocrMode: ocr)
+                let session = CaptureSession(captures: captures, ocrMode: ocr, instant: instant)
                 session.onDone = { [weak self] action, image, rect in
                     DispatchQueue.main.async {
                         self?.session = nil
@@ -249,7 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let text = try Ocr.recognize(image)
                 if text.isEmpty { Images.notify("OCR", "Tidak ada teks yang terbaca."); return }
                 Images.copyText(text)
-                OcrWindow.show(text)
+                NSSound(named: "Pop")?.play() // tanda salin berhasil, tanpa dialog
             } catch {
                 Images.notify("OCR gagal", error.localizedDescription)
             }
