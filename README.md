@@ -28,7 +28,8 @@ Ikon pin muncul di menu bar.
 
 | Fungsi | Windows | macOS |
 | --- | --- | --- |
-| Capture area | Ctrl+Alt+X | ⌃⌥X |
+| Capture region + edit (toolbar anotasi, lalu Copy/Save/Pin) | Ctrl+Alt+C | ⌃⌥C |
+| Capture & pin langsung | Ctrl+Alt+X | ⌃⌥X |
 | OCR area | Ctrl+Alt+Space | ⌃⌥Space |
 | Pin dari clipboard | Ctrl+Alt+V | ⌃⌥V |
 

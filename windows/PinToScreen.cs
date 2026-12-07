@@ -90,7 +90,7 @@ namespace PinToScreen
         const int ID_CAPTURE = 1, ID_OCR = 2, ID_CLIPBOARD = 3, ID_REGION = 4;
 
         readonly NotifyIcon tray;
-        readonly ToolStripMenuItem captureItem, regionItem, editorItem, ocrItem, clipboardItem;
+        readonly ToolStripMenuItem captureItem, regionItem, ocrItem, clipboardItem;
         readonly List<PinForm> pins = new List<PinForm>();
         bool busy;
 
@@ -100,11 +100,10 @@ namespace PinToScreen
 
             ContextMenuStrip menu = new ContextMenuStrip();
             captureItem = new ToolStripMenuItem("Capture & pin", null, delegate { Capture(false, SelectionAction.Pin); });
-            regionItem = new ToolStripMenuItem("Capture region", null, delegate { Capture(false, SelectionAction.Copy); });
-            editorItem = new ToolStripMenuItem("Capture + edit", null, delegate { Capture(false, null); });
+            regionItem = new ToolStripMenuItem("Capture region", null, delegate { Capture(false, null); });
             ocrItem = new ToolStripMenuItem("OCR area", null, delegate { Capture(true, null); });
             clipboardItem = new ToolStripMenuItem("Pin dari clipboard", null, delegate { PinFromClipboard(); });
-            menu.Items.AddRange(new ToolStripItem[] { regionItem, captureItem, editorItem, ocrItem, clipboardItem });
+            menu.Items.AddRange(new ToolStripItem[] { regionItem, captureItem, ocrItem, clipboardItem });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Tutup semua pin", null, delegate { CloseAll(); });
             menu.Items.Add("Pengaturan...", null, delegate { ShowSettings(); });
@@ -128,7 +127,7 @@ namespace PinToScreen
         List<string> RegisterHotkeys()
         {
             List<string> failed = new List<string>();
-            Register(ID_REGION, Settings.CaptureRegion, "Capture region", regionItem, "Capture region", failed);
+            Register(ID_REGION, Settings.CaptureRegion, "Capture region", regionItem, "Capture region + edit", failed);
             Register(ID_CAPTURE, Settings.Capture, "Capture & pin", captureItem, "Capture & pin", failed);
             Register(ID_OCR, Settings.Ocr, "OCR", ocrItem, "OCR area", failed);
             Register(ID_CLIPBOARD, Settings.PinClipboard, "Pin clipboard", clipboardItem, "Pin dari clipboard", failed);
@@ -158,7 +157,7 @@ namespace PinToScreen
             {
                 int id = m.WParam.ToInt32();
                 if (id == ID_CAPTURE) Capture(false, SelectionAction.Pin);
-                else if (id == ID_REGION) Capture(false, SelectionAction.Copy);
+                else if (id == ID_REGION) Capture(false, null);
                 else if (id == ID_OCR) Capture(true, null);
                 else if (id == ID_CLIPBOARD) PinFromClipboard();
             }

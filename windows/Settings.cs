@@ -12,7 +12,7 @@ namespace PinToScreen
     static class Settings
     {
         public const Keys DefaultCapture = Keys.Control | Keys.Alt | Keys.X;       // capture & pin
-        public const Keys DefaultCaptureRegion = Keys.Control | Keys.Alt | Keys.C; // capture region ke clipboard
+        public const Keys DefaultCaptureRegion = Keys.Control | Keys.Alt | Keys.C; // capture region + editor
         public const Keys DefaultOcr = Keys.Control | Keys.Alt | Keys.Space;
         public const Keys DefaultPinClipboard = Keys.Control | Keys.Alt | Keys.V;
 
@@ -211,7 +211,7 @@ namespace PinToScreen
             table.ColumnCount = 2;
             table.Padding = new Padding(Ui.S(12));
 
-            AddRow(table, "Capture region (ke clipboard)", captureRegion, Settings.CaptureRegion);
+            AddRow(table, "Capture region + edit", captureRegion, Settings.CaptureRegion);
             AddRow(table, "Capture & pin", capture, Settings.Capture);
             AddRow(table, "OCR area", ocr, Settings.Ocr);
             AddRow(table, "Pin dari clipboard", clipboard, Settings.PinClipboard);

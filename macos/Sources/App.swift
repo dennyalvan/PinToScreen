@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func registerHotkeys() -> [String] {
         hotkeys.unregisterAll()
         let list: [(String, Hotkey, Selector)] = [
-            ("Capture region", Prefs.hotkey("captureregion", .defaultCaptureRegion), #selector(captureRegion)),
+            ("Capture region + edit", Prefs.hotkey("captureregion", .defaultCaptureRegion), #selector(captureRegion)),
             ("Capture & pin", Prefs.hotkey("capture", .defaultCapture), #selector(capturePin)),
             ("OCR area", Prefs.hotkey("ocr", .defaultOcr), #selector(ocrArea)),
             ("Pin dari clipboard", Prefs.hotkey("clipboard", .defaultClipboard), #selector(pinClipboard)),
@@ -147,9 +147,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.target = self
             menu.addItem(item)
         }
-        let editor = NSMenuItem(title: "Capture + edit", action: #selector(captureEditor), keyEquivalent: "")
-        editor.target = self
-        menu.addItem(editor)
         menu.addItem(.separator())
         for (title, action) in [("Tutup semua pin", #selector(closePins)), ("Pengaturan…", #selector(showSettings)), ("Keluar", #selector(quit))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -160,9 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return failed
     }
 
-    @objc private func captureRegion() { startCapture(ocr: false, instant: .copy) }
+    @objc private func captureRegion() { startCapture(ocr: false, instant: nil) }
     @objc private func capturePin() { startCapture(ocr: false, instant: .pin) }
-    @objc private func captureEditor() { startCapture(ocr: false, instant: nil) }
     @objc private func ocrArea() { startCapture(ocr: true, instant: nil) }
     @objc private func closePins() { Pins.closeAll() }
     @objc private func quit() { NSApp.terminate(nil) }

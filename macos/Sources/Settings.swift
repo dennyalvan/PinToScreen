@@ -121,7 +121,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         super.init()
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         let rows: [[NSView]] = [
-            [NSTextField(labelWithString: "Capture region (ke clipboard)"), captureRegion],
+            [NSTextField(labelWithString: "Capture region + edit"), captureRegion],
             [NSTextField(labelWithString: "Capture & pin"), capture],
             [NSTextField(labelWithString: "OCR area"), ocr],
             [NSTextField(labelWithString: "Pin dari clipboard"), clipboard],
