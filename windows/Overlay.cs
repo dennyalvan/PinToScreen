@@ -229,41 +229,39 @@ namespace PinToScreen
             return r;
         }
 
-        Rectangle ActionBar() { return Shifted(AutoActionBar(), Settings.ActionOffset); }
+        // Satu toolbar tegak di samping area: alat di atas, aksi di bawah, satu panel.
+
+        Rectangle ActionBar() { return Shifted(AutoActionBar(), Settings.ToolOffset); }
 
         Rectangle ToolBar() { return Shifted(AutoToolBar(), Settings.ToolOffset); }
 
-        Rectangle AutoActionBar()
+        Rectangle AutoColumn()
         {
-            Size size = new Size(Cell * ActionItems.Length + Pad * 2 + Grip, Cell + Pad * 2);
+            Size size = new Size(Cell + Pad * 2,
+                Cell * ToolItems.Length + Pad * 2 + Grip + Cell * ActionItems.Length + Pad * 2);
             Rectangle screen = ScreenAt(new Point(sel.Right - 1, sel.Bottom - 1));
-            int x = Math.Max(screen.Left, Math.Min(sel.Right - size.Width, screen.Right - size.Width));
-            int y = sel.Bottom + Gap;
-            if (y + size.Height > screen.Bottom) y = sel.Top - Gap - size.Height;
-            if (y < screen.Top) y = Math.Min(sel.Bottom, screen.Bottom) - size.Height - Gap;
+            int x = sel.Right + Gap;
+            if (x + size.Width > screen.Right) x = sel.Left - Gap - size.Width;
+            if (x < screen.Left) x = Math.Max(screen.Left, Math.Min(sel.Right, screen.Right - size.Width));
+            int y = Math.Max(screen.Top, Math.Min(sel.Bottom - size.Height, screen.Bottom - size.Height));
             return new Rectangle(new Point(x, y), size);
         }
 
         Rectangle AutoToolBar()
         {
-            Size size = new Size(Cell + Pad * 2, Cell * ToolItems.Length + Pad * 2 + Grip);
-            Rectangle screen = ScreenAt(new Point(sel.Right - 1, sel.Bottom - 1));
-            int x = sel.Right + Gap;
-            if (x + size.Width > screen.Right) x = sel.Left - Gap - size.Width;
-            if (x < screen.Left) x = Math.Min(sel.Right, screen.Right) - size.Width - Gap;
-            int y = Math.Max(screen.Top, Math.Min(sel.Bottom - size.Height, screen.Bottom - size.Height));
-            Rectangle r = new Rectangle(new Point(x, y), size);
-            Rectangle actions = AutoActionBar();
-            if (r.IntersectsWith(actions))
-            {
-                r.Y = Math.Max(screen.Top, actions.Top - Gap - size.Height);
-                if (r.IntersectsWith(actions)) r.X = Math.Max(screen.Left, actions.Left - Gap - size.Width);
-            }
-            return r;
+            Rectangle c = AutoColumn();
+            return new Rectangle(c.X, c.Y, c.Width, Cell * ToolItems.Length + Pad * 2 + Grip);
+        }
+
+        Rectangle AutoActionBar()
+        {
+            Rectangle c = AutoColumn();
+            int top = c.Y + Cell * ToolItems.Length + Pad * 2 + Grip;
+            return new Rectangle(c.X, top, c.Width, Cell * ActionItems.Length + Pad * 2);
         }
 
         Rectangle ToolButton(int i) { Rectangle t = ToolBar(); return new Rectangle(t.X + Pad, t.Y + Pad + Grip + i * Cell, Cell, Cell); }
-        Rectangle Button(int i) { Rectangle t = ActionBar(); return new Rectangle(t.X + Pad + Grip + i * Cell, t.Y + Pad, Cell, Cell); }
+        Rectangle Button(int i) { Rectangle t = ActionBar(); return new Rectangle(t.X + Pad, t.Y + Pad + i * Cell, Cell, Cell); }
 
         Rectangle PaletteBox()
         {
@@ -304,10 +302,10 @@ namespace PinToScreen
             return BarsVisible && (ToolBar().Contains(p) || ActionBar().Contains(p) || (paletteOpen && PaletteBox().Contains(p)));
         }
 
-        static int IndexIn(Rectangle bar, Point p, bool vertical, int count)
+        static int IndexIn(Rectangle bar, Point p, bool vertical, int count, int lead)
         {
             if (!bar.Contains(p)) return -1;
-            int along = (vertical ? p.Y - bar.Y : p.X - bar.X) - Pad - Grip;
+            int along = (vertical ? p.Y - bar.Y : p.X - bar.X) - Pad - lead;
             if (along < 0) return -1;
             int i = along / Cell;
             return i < count ? i : -1;
@@ -317,10 +315,8 @@ namespace PinToScreen
         int GripAt(Point p)
         {
             if (!BarsVisible || (paletteOpen && PaletteBox().Contains(p))) return 0;
-            Rectangle t = ToolBar(), a = ActionBar();
-            if (t.Contains(p)) return p.Y < t.Y + Pad + Grip ? 1 : 0;
-            if (a.Contains(p)) return p.X < a.X + Pad + Grip ? 2 : 0;
-            return 0;
+            Rectangle t = ToolBar();
+            return t.Contains(p) && p.Y < t.Y + Pad + Grip ? 1 : 0;
         }
 
         Cursor CursorFor(Point p)
@@ -519,8 +515,16 @@ namespace PinToScreen
             if (BarsVisible)
             {
                 // Toolbar alat digambar terakhir: sama dengan prioritas klik kalau keduanya bertumpuk.
-                if (dirty.IsVisible(actionsDrawn)) DrawBar(g, actionsDrawn, ActionItems, false);
-                if (dirty.IsVisible(toolsDrawn)) DrawBar(g, toolsDrawn, ToolItems, true);
+                // Satu panel membungkus alat dan aksi; garis pemisah tipis di antaranya.
+                Rectangle column = Rectangle.Union(toolsDrawn, actionsDrawn);
+                if (dirty.IsVisible(column))
+                {
+                    DrawPanel(g, column);
+                    g.SmoothingMode = SmoothingMode.None;
+                    g.DrawLine(Pens.Gray, column.Left + Pad, actionsDrawn.Top, column.Right - Pad, actionsDrawn.Top);
+                    DrawBar(g, toolsDrawn, ToolItems, true);
+                    DrawBar(g, actionsDrawn, ActionItems, false);
+                }
                 if (paletteOpen && dirty.IsVisible(paletteDrawn)) DrawPalette(g);
             }
 
@@ -568,26 +572,28 @@ namespace PinToScreen
             }
         }
 
-        void DrawBar(Graphics g, Rectangle bar, Glyph[] items, bool vertical)
+        void DrawBar(Graphics g, Rectangle bar, Glyph[] items, bool isTools)
         {
-            DrawPanel(g, bar);
-            g.SmoothingMode = SmoothingMode.None;
-            int dot = Math.Max(2, Ui.S(2));
-            for (int k = -1; k <= 1; k++)
+            if (isTools)
             {
-                int cx = vertical ? bar.X + bar.Width / 2 + k * dot * 2 : bar.X + Pad + Grip / 2;
-                int cy = vertical ? bar.Y + Pad + Grip / 2 : bar.Y + bar.Height / 2 + k * dot * 2;
-                g.FillRectangle(Brushes.Gray, cx - dot / 2, cy - dot / 2, dot, dot);
+                g.SmoothingMode = SmoothingMode.None;
+                int dot = Math.Max(2, Ui.S(2));
+                for (int k = -1; k <= 1; k++)
+                {
+                    int cx = bar.X + bar.Width / 2;
+                    int cy = bar.Y + Pad + Grip / 2 + k * dot * 2;
+                    g.FillRectangle(Brushes.Gray, cx - dot / 2, cy - dot / 2, dot, dot);
+                }
             }
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int[] order = vertical ? Settings.ToolOrder : Settings.ActionOrder;
+            int[] order = isTools ? Settings.ToolOrder : Settings.ActionOrder;
             for (int i = 0; i < items.Length; i++)
             {
-                Rectangle b = vertical ? ToolButton(i) : Button(i);
+                Rectangle b = isTools ? ToolButton(i) : Button(i);
                 int id = order[i];
-                bool moving = drag == Drag.Reorder && pressBar == (vertical ? 1 : 2) && pressSlot == i;
-                bool hover = moving || (vertical ? hoverTool : hoverAction) == i;
-                bool on = vertical && id < 8 && tool == (Tool)(id + 1);
+                bool moving = drag == Drag.Reorder && pressBar == (isTools ? 1 : 2) && pressSlot == i;
+                bool hover = moving || (isTools ? hoverTool : hoverAction) == i;
+                bool on = isTools && id < 8 && tool == (Tool)(id + 1);
                 if (moving) using (Brush br = new SolidBrush(Color.FromArgb(255, 226, 150))) g.FillRectangle(br, b);
                 else if (on) using (Brush br = new SolidBrush(Color.FromArgb(190, 215, 240))) g.FillRectangle(br, b);
                 else if (hover) g.FillRectangle(Brushes.White, b);
@@ -722,7 +728,7 @@ namespace PinToScreen
             Commit();
             tool = tool == value ? Tool.None : value;
             autoText = false;
-            paletteOpen = false;
+            paletteOpen = tool != Tool.None; // pilih alat sekaligus pilih warna, baru gambar
         }
 
         void SetColor(Color value)
@@ -744,8 +750,8 @@ namespace PinToScreen
 
         void UpdateHover(Point p)
         {
-            hoverTool = BarsVisible && drag == Drag.None ? IndexIn(ToolBar(), p, true, ToolItems.Length) : -1;
-            hoverAction = BarsVisible && drag == Drag.None ? IndexIn(ActionBar(), p, false, ActionItems.Length) : -1;
+            hoverTool = BarsVisible && drag == Drag.None ? IndexIn(ToolBar(), p, true, ToolItems.Length, Grip) : -1;
+            hoverAction = BarsVisible && drag == Drag.None ? IndexIn(ActionBar(), p, true, ActionItems.Length, 0) : -1;
         }
 
         void PointerDown(Point p)
@@ -812,8 +818,8 @@ namespace PinToScreen
             }
             else if (!(paletteOpen && PaletteBox().Contains(p)))
             {
-                int t = IndexIn(ToolBar(), p, true, ToolItems.Length);
-                int a = IndexIn(ActionBar(), p, false, ActionItems.Length);
+                int t = IndexIn(ToolBar(), p, true, ToolItems.Length, Grip);
+                int a = IndexIn(ActionBar(), p, true, ActionItems.Length, 0);
                 if (t >= 0) { pressBar = 1; pressSlot = t; }
                 else if (a >= 0) { pressBar = 2; pressSlot = a; }
             }
@@ -827,7 +833,7 @@ namespace PinToScreen
         {
             bool vertical = pressBar == 1;
             int[] order = vertical ? Settings.ToolOrder : Settings.ActionOrder;
-            int slot = IndexIn(vertical ? ToolBar() : ActionBar(), p, vertical, order.Length);
+            int slot = IndexIn(vertical ? ToolBar() : ActionBar(), p, true, order.Length, vertical ? Grip : 0);
             if (slot < 0 || slot == pressSlot) return;
             List<int> list = new List<int>(order);
             int id = list[pressSlot];
@@ -917,8 +923,8 @@ namespace PinToScreen
                 }
                 else if (BarsVisible)
                 {
-                    int t = IndexIn(ToolBar(), p, true, ToolItems.Length);
-                    int a = IndexIn(ActionBar(), p, false, ActionItems.Length);
+                    int t = IndexIn(ToolBar(), p, true, ToolItems.Length, Grip);
+                    int a = IndexIn(ActionBar(), p, true, ActionItems.Length, 0);
                     if (t >= 0) t = Settings.ToolOrder[t];
                     if (a >= 0) a = Settings.ActionOrder[a];
                     if (t >= 0)

@@ -139,32 +139,30 @@ final class CanvasView: NSView {
         return q
     }
 
-    private func autoActionBar() -> CGRect {
-        let size = CGSize(width: cell * 5 + pad * 2 + grip, height: cell + pad * 2)
-        let x = max(0, min(selection.maxX - size.width, bounds.width - size.width))
-        var y = selection.maxY + gap
-        if y + size.height > bounds.height { y = selection.minY - gap - size.height }
-        if y < 0 { y = min(selection.maxY, bounds.height) - size.height - gap }
+    // Satu toolbar tegak di samping area: alat di atas, aksi di bawah, satu panel.
+    private func toolHeight() -> CGFloat { cell * 10 + pad * 2 + grip }
+
+    private func autoColumn() -> CGRect {
+        let size = CGSize(width: cell + pad * 2, height: toolHeight() + cell * 5 + pad * 2)
+        var x = selection.maxX + gap
+        if x + size.width > bounds.width { x = selection.minX - gap - size.width }
+        if x < 0 { x = max(0, min(selection.maxX, bounds.width - size.width)) }
+        let y = max(0, min(selection.maxY - size.height, bounds.height - size.height))
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 
     private func autoToolBar() -> CGRect {
-        let size = CGSize(width: cell + pad * 2, height: cell * 10 + pad * 2 + grip)
-        var x = selection.maxX + gap
-        if x + size.width > bounds.width { x = selection.minX - gap - size.width }
-        if x < 0 { x = min(selection.maxX, bounds.width) - size.width - gap }
-        let y = max(0, min(selection.maxY - size.height, bounds.height - size.height))
-        var r = CGRect(origin: CGPoint(x: x, y: y), size: size)
-        let actions = autoActionBar()
-        if r.intersects(actions) {
-            r.origin.y = max(0, actions.minY - gap - size.height)
-            if r.intersects(actions) { r.origin.x = max(0, actions.minX - gap - size.width) }
-        }
-        return r
+        let c = autoColumn()
+        return CGRect(x: c.minX, y: c.minY, width: c.width, height: toolHeight())
+    }
+
+    private func autoActionBar() -> CGRect {
+        let c = autoColumn()
+        return CGRect(x: c.minX, y: c.minY + toolHeight(), width: c.width, height: cell * 5 + pad * 2)
     }
 
     private func shifted(_ r: CGRect, _ o: CGPoint) -> CGRect { o == .zero ? r : clamp(r.offsetBy(dx: o.x, dy: o.y)) }
-    func actionBar() -> CGRect { shifted(autoActionBar(), actionOffset) }
+    func actionBar() -> CGRect { shifted(autoActionBar(), toolOffset) }
     func toolBar() -> CGRect { shifted(autoToolBar(), toolOffset) }
 
     func toolButton(_ i: Int) -> CGRect {
@@ -174,7 +172,7 @@ final class CanvasView: NSView {
 
     func actionButton(_ i: Int) -> CGRect {
         let t = actionBar()
-        return CGRect(x: t.minX + pad + grip + CGFloat(i) * cell, y: t.minY + pad, width: cell, height: cell)
+        return CGRect(x: t.minX + pad, y: t.minY + pad + CGFloat(i) * cell, width: cell, height: cell)
     }
 
     private func paletteBox() -> CGRect {
@@ -190,9 +188,9 @@ final class CanvasView: NSView {
         return CGRect(x: p.minX + pad + CGFloat(i % 5) * cell, y: p.minY + pad + CGFloat(i / 5) * cell, width: cell, height: cell)
     }
 
-    private func index(in bar: CGRect, _ p: CGPoint, vertical: Bool, count: Int) -> Int {
+    private func index(in bar: CGRect, _ p: CGPoint, vertical: Bool, count: Int, lead: CGFloat? = nil) -> Int {
         if !bar.contains(p) { return -1 }
-        let along = (vertical ? p.y - bar.minY : p.x - bar.minX) - pad - grip
+        let along = (vertical ? p.y - bar.minY : p.x - bar.minX) - pad - (lead ?? grip)
         if along < 0 { return -1 }
         let i = Int(along / cell)
         return i < count ? i : -1
@@ -201,10 +199,8 @@ final class CanvasView: NSView {
     // Toolbar yang pegangannya ada di titik p: 1 alat, 2 aksi, 0 bukan pegangan.
     private func gripAt(_ p: CGPoint) -> Int {
         if !barsVisible || (paletteOpen && paletteBox().contains(p)) { return 0 }
-        let t = toolBar(), a = actionBar()
-        if t.contains(p) { return p.y < t.minY + pad + grip ? 1 : 0 }
-        if a.contains(p) { return p.x < a.minX + pad + grip ? 2 : 0 }
-        return 0
+        let t = toolBar()
+        return t.contains(p) && p.y < t.minY + pad + grip ? 1 : 0
     }
 
     private func overBars(_ p: CGPoint) -> Bool {
@@ -267,8 +263,16 @@ final class CanvasView: NSView {
             label(text, at: CGPoint(x: selection.minX, y: y))
         }
         if barsVisible {
-            drawBar(actionBar(), vertical: false)
-            drawBar(toolBar(), vertical: true)
+            // Satu panel membungkus alat dan aksi; garis pemisah tipis di antaranya.
+            let column = toolBar().union(actionBar())
+            panel(column)
+            NSColor.gray.setStroke()
+            let sep = NSBezierPath()
+            sep.move(to: CGPoint(x: column.minX + pad, y: actionBar().minY))
+            sep.line(to: CGPoint(x: column.maxX - pad, y: actionBar().minY))
+            sep.stroke()
+            drawBar(toolBar(), isTools: true)
+            drawBar(actionBar(), isTools: false)
             if paletteOpen { drawPalette() }
         }
         if let hint = hintText(), bounds.contains(mouse) {
@@ -295,7 +299,7 @@ final class CanvasView: NSView {
         if gripAt(mouse) != 0 { return "Seret untuk pindah (klik 2x: reset)" }
         let t = index(in: toolBar(), mouse, vertical: true, count: 10)
         if t >= 0 { return CanvasView.toolTips[toolOrder[t]] }
-        let a = index(in: actionBar(), mouse, vertical: false, count: 5)
+        let a = index(in: actionBar(), mouse, vertical: true, count: 5, lead: 0)
         if a >= 0 { return CanvasView.actionTips[actionOrder[a]] }
         return nil
     }
@@ -308,21 +312,22 @@ final class CanvasView: NSView {
         p.stroke()
     }
 
-    private func drawBar(_ bar: CGRect, vertical: Bool) {
-        panel(bar)
-        NSColor.gray.setFill()
-        for k in [CGFloat(-1), 0, 1] {
-            let c = vertical ? CGPoint(x: bar.midX + k * 4, y: bar.minY + pad + grip / 2) : CGPoint(x: bar.minX + pad + grip / 2, y: bar.midY + k * 4)
-            CGRect(x: c.x - 1, y: c.y - 1, width: 2, height: 2).fill()
+    private func drawBar(_ bar: CGRect, isTools: Bool) {
+        if isTools {
+            NSColor.gray.setFill()
+            for k in [CGFloat(-1), 0, 1] {
+                let c = CGPoint(x: bar.midX, y: bar.minY + pad + grip / 2 + k * 4)
+                CGRect(x: c.x - 1, y: c.y - 1, width: 2, height: 2).fill()
+            }
         }
-        let items = vertical ? CanvasView.toolItems : CanvasView.actionItems
-        let order = vertical ? toolOrder : actionOrder
+        let items = isTools ? CanvasView.toolItems : CanvasView.actionItems
+        let order = isTools ? toolOrder : actionOrder
         for i in 0..<items.count {
-            let b = vertical ? toolButton(i) : actionButton(i)
+            let b = isTools ? toolButton(i) : actionButton(i)
             let id = order[i]
-            let moving = drag == .reorder && pressBar == (vertical ? 1 : 2) && pressSlot == i
+            let moving = drag == .reorder && pressBar == (isTools ? 1 : 2) && pressSlot == i
             let hover = moving || (drag == .none && b.contains(mouse))
-            let on = vertical && id < 8 && tool.rawValue == id + 1
+            let on = isTools && id < 8 && tool.rawValue == id + 1
             if moving { NSColor(srgbRed: 1, green: 0.89, blue: 0.59, alpha: 1).setFill(); b.fill() }
             else if on { NSColor(srgbRed: 0.75, green: 0.84, blue: 0.94, alpha: 1).setFill(); b.fill() }
             else if hover { NSColor.white.setFill(); b.fill() }
@@ -418,7 +423,7 @@ final class CanvasView: NSView {
         commit()
         tool = tool == t ? .none : t
         autoText = false
-        paletteOpen = false
+        paletteOpen = tool != .none // pilih alat sekaligus pilih warna, baru gambar
     }
 
     private func finish(_ a: SelectionAction) {
@@ -524,7 +529,7 @@ final class CanvasView: NSView {
             drag = .moveBar
         } else if !(paletteOpen && paletteBox().contains(p)) {
             let t = index(in: toolBar(), p, vertical: true, count: 10)
-            let a = index(in: actionBar(), p, vertical: false, count: 5)
+            let a = index(in: actionBar(), p, vertical: true, count: 5, lead: 0)
             if t >= 0 { pressBar = 1; pressSlot = t }
             else if a >= 0 { pressBar = 2; pressSlot = a }
         }
@@ -535,7 +540,7 @@ final class CanvasView: NSView {
     private func reorder(to p: CGPoint) {
         let vertical = pressBar == 1
         var order = vertical ? toolOrder : actionOrder
-        let slot = index(in: vertical ? toolBar() : actionBar(), p, vertical: vertical, count: order.count)
+        let slot = index(in: vertical ? toolBar() : actionBar(), p, vertical: true, count: order.count, lead: vertical ? grip : 0)
         if slot < 0 || slot == pressSlot { return }
         let id = order.remove(at: pressSlot)
         order.insert(id, at: slot)
@@ -652,7 +657,7 @@ final class CanvasView: NSView {
                 }
             } else if barsVisible {
                 let t = index(in: toolBar(), p, vertical: true, count: 10)
-                let a = index(in: actionBar(), p, vertical: false, count: 5)
+                let a = index(in: actionBar(), p, vertical: true, count: 5, lead: 0)
                 if t >= 0 {
                     let id = toolOrder[t]
                     if id < 8 { setTool(Tool(rawValue: id + 1)!) }
